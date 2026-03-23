@@ -11,135 +11,245 @@ function Loader() {
   );
 }
 
-export default function Dashboard(){
+/* DISTANCE FUNCTION */
+function calculateDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
 
-const [requests,setRequests] = useState([]);
-const [loading,setLoading] = useState(true);
-const [processingId,setProcessingId] = useState(null);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * (Math.PI / 180)) *
+      Math.cos(lat2 * (Math.PI / 180)) *
+      Math.sin(dLon / 2) ** 2;
 
-/* LOAD REQUESTS */
-useEffect(()=>{
-loadRequests();
-},[]);
-
-const loadRequests = async () => {
-try{
-const res = await fetch(
-"http://localhost:5000/api/requests/all"
-);
-const data = await res.json();
-setRequests(data);
-}catch(err){
-console.log("Error loading requests",err);
-}finally{
-setLoading(false);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
 }
-};
 
-/* ACCEPT REQUEST */
-const acceptRequest = async(id)=>{
-setProcessingId(id);
-
-try{
-await fetch(
-`http://localhost:5000/api/requests/accept/${id}`,
-{
-method:"PUT",
-headers:{
-"Content-Type":"application/json"
-},
-body:JSON.stringify({
-mechanic:"Mechanic1"
-})
+/* ETA FUNCTION */
+function calculateETA(distance) {
+  const speed = 40;
+  let time = (distance / speed) * 60;
+  return time < 1 ? 1 : Math.round(time);
 }
-);
 
-toast.success("Request Accepted");
-loadRequests();
+export default function Dashboard() {
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState(null);
+  const [mechanicLocation, setMechanicLocation] = useState(null);
+  const [isOnline, setIsOnline] = useState(false);
 
-}catch(err){
-console.log(err);
-}finally{
-setProcessingId(null);
-}
-};
+  /* LOAD REQUESTS */
+  useEffect(() => {
+    loadRequests();
+    const interval = setInterval(loadRequests, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
-return(
-<div className="p-10 bg-gray-50 min-h-screen">
+  /* GET MECHANIC LOCATION */
+  useEffect(() => {
+    navigator.geolocation.watchPosition(
+      (pos) => {
+        setMechanicLocation({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+      },
+      (err) => console.log(err),
+      { enableHighAccuracy: true }
+    );
+  }, []);
 
-<h1 className="text-3xl font-bold mb-8">
-Mechanic Dashboard
-</h1>
+  /* SEND LIVE LOCATION TO BACKEND */
+  useEffect(() => {
+    if (!mechanicLocation) return;
 
-{loading ? (
-<Loader/>
-) : requests.length === 0 ? (
-<p className="text-gray-500">
-No service requests available
-</p>
-) : (
+    const interval = setInterval(() => {
+      requests.forEach(async (r) => {
+        if (r.status === "accepted") {
+          try {
+            await fetch(
+              `http://localhost:5000/api/requests/location/${r._id}`,
+              {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(mechanicLocation),
+              }
+            );
+          } catch (err) {
+            console.log("Location update error", err);
+          }
+        }
+      });
+    }, 5000);
 
-<div className="grid gap-6">
+    return () => clearInterval(interval);
+  }, [mechanicLocation, requests]);
 
-{requests.map((r)=>(
+  const loadRequests = async () => {
+    try {
+      const res = await fetch("http://localhost:5000/api/requests/all");
+      const data = await res.json();
+      setRequests(data);
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-<div
-key={r._id}
-className="bg-white p-6 rounded-xl shadow hover:shadow-lg transition"
->
+  const acceptRequest = async (id) => {
+    setProcessingId(id);
 
-<h2 className="text-xl font-bold">
-🛠️ {r.service}
-</h2>
+    try {
+      await fetch(`http://localhost:5000/api/requests/accept/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mechanic: "Mechanic1" }),
+      });
 
-<p className="text-gray-600 mt-2">
-{r.description}
-</p>
+      toast.success("Request Accepted 🚀");
+      loadRequests();
+    } catch (err) {
+      console.log(err);
+    } finally {
+      setProcessingId(null);
+    }
+  };
 
-<p className="text-sm text-gray-500 mt-1">
-Requested by: {r.user}
-</p>
+  return (
+    <div className="min-h-screen bg-gray-100 p-6">
 
-<p className="text-sm mt-2 font-medium">
-Status:
-<span className={`ml-2 ${
-r.status==="pending"
-? "text-yellow-600"
-: "text-green-600"
-}`}>
-{r.status}
-</span>
-</p>
+      {/* HEADER */}
+      <div className="flex justify-between items-center mb-8 max-w-6xl mx-auto">
+        <h1 className="text-3xl font-bold">🚗 Mechanic Dashboard</h1>
 
-<div className="mt-4">
-{r.location && <RequestMap location={r.location}/>}
-</div>
+        <button
+          onClick={() => setIsOnline(!isOnline)}
+          className={`px-5 py-2 rounded-full text-white font-semibold shadow ${
+            isOnline ? "bg-red-500" : "bg-green-600"
+          }`}
+        >
+          {isOnline ? "Go Offline" : "Go Online"}
+        </button>
+      </div>
 
-{/* BUTTON WITH LOADING */}
+      {loading ? (
+        <Loader />
+      ) : !isOnline ? (
+        <p className="text-center text-gray-500">
+          🟢 Go online to receive requests
+        </p>
+      ) : requests.length === 0 ? (
+        <p className="text-center text-gray-500">
+          No service requests available
+        </p>
+      ) : (
 
-{r.status === "pending" && (
-<button
-onClick={()=>acceptRequest(r._id)}
-className="bg-green-600 text-white px-5 py-2 rounded mt-4 hover:bg-green-700"
->
-{processingId === r._id ? "Accepting..." : "Accept Job"}
-</button>
-)}
+        <div className="grid md:grid-cols-2 gap-6 max-w-6xl mx-auto">
 
-{r.status === "accepted" && (
-<p className="text-green-600 font-semibold mt-4">
-🚗 Heading to customer
-</p>
-)}
+          {requests.map((r) => {
 
-</div>
+            let distance = null;
+            let eta = null;
 
-))}
+            if (mechanicLocation && r.location) {
+              distance = calculateDistance(
+                mechanicLocation.lat,
+                mechanicLocation.lng,
+                r.location.lat,
+                r.location.lng
+              );
 
-</div>
+              eta = calculateETA(distance);
+            }
 
-)}
+            return (
+              <div
+                key={r._id}
+                className="bg-white rounded-2xl shadow-xl overflow-hidden border"
+              >
 
-</div>
-);
+                {/* MAP */}
+                <div className="h-52">
+                  <RequestMap location={r.location} />
+                </div>
+
+                {/* CONTENT */}
+                <div className="p-5">
+
+                  <div className="flex justify-between">
+                    <h2 className="font-bold">🔧 {r.service}</h2>
+
+                    <span className={`text-xs px-3 py-1 rounded-full ${
+                      r.status === "pending"
+                        ? "bg-yellow-100 text-yellow-700"
+                        : r.status === "timeout"
+                        ? "bg-red-100 text-red-600"
+                        : "bg-green-100 text-green-700"
+                    }`}>
+                      {r.status}
+                    </span>
+                  </div>
+
+                  <p className="text-sm text-gray-500 mt-1">
+                    {r.description}
+                  </p>
+
+                  {/* INFO */}
+                  <div className="grid grid-cols-3 gap-3 mt-4 text-center text-sm">
+
+                    <div className="bg-gray-100 p-2 rounded">
+                      ⏳ {Math.max(
+                        0,
+                        Math.floor(
+                          (new Date(r.expiresAt) - new Date()) / 60000
+                        )
+                      )} min
+                    </div>
+
+                    {distance !== null && (
+                      <div className="bg-blue-100 p-2 rounded">
+                        📍 {distance < 0.1 ? "Nearby" : `${distance.toFixed(1)} km`}
+                      </div>
+                    )}
+
+                    {eta !== null && (
+                      <div className="bg-green-100 p-2 rounded">
+                        ⏱ {eta} min
+                      </div>
+                    )}
+
+                  </div>
+
+                  {/* STATUS */}
+                  {r.status === "accepted" && (
+                    <p className="text-green-600 mt-3 font-medium text-center">
+                      🚗 On the way
+                    </p>
+                  )}
+
+                  {/* BUTTON */}
+                  {r.status === "pending" && (
+                    <button
+                      onClick={() => acceptRequest(r._id)}
+                      className="w-full mt-4 bg-green-600 text-white py-2 rounded-lg"
+                    >
+                      {processingId === r._id
+                        ? "Accepting..."
+                        : "Accept Job"}
+                    </button>
+                  )}
+
+                </div>
+              </div>
+            );
+          })}
+
+        </div>
+      )}
+    </div>
+  );
 }

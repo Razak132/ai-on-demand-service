@@ -1,30 +1,63 @@
-import TrackingMap from "./TrackingMap";
-import { useLocation } from "react-router-dom";
+import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
+import { useEffect, useState } from "react";
+import polyline from "@mapbox/polyline";
 
-export default function Tracking(){
+export default function TrackingMap({ userLocation, mechanicLocation }) {
 
-const location = useLocation();
+  const [route, setRoute] = useState([]);
 
-const userLocation = location.state?.location;
+  useEffect(() => {
+    if (userLocation && mechanicLocation) {
+      fetchRoute();
+    }
+  }, [userLocation, mechanicLocation]);
 
-if(!userLocation){
+  const fetchRoute = async () => {
+    try {
+      const res = await fetch(
+        `https://api.openrouteservice.org/v2/directions/driving-car?api_key=eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjVhZmEyYzgwZmUxMDQyMTFiYmE3ZGRhYjVjYThiZTBhIiwiaCI6Im11cm11cjY0In0=&start=${mechanicLocation.lng},${mechanicLocation.lat}&end=${userLocation.lng},${userLocation.lat}`
+      );
 
-return <p>No location available</p>;
+      const data = await res.json();
 
-}
+      const coords = polyline.decode(
+        data.routes[0].geometry
+      );
 
-return(
+      const routeCoords = coords.map((c) => [c[0], c[1]]);
 
-<div className="p-10">
+      setRoute(routeCoords);
 
-<h1 className="text-2xl font-bold mb-6">
-Live Mechanic Tracking
-</h1>
+    } catch (err) {
+      console.log("Route error", err);
+    }
+  };
 
-<TrackingMap userLocation={userLocation}/>
+  if (!userLocation) return null;
 
-</div>
+  return (
+    <MapContainer
+      center={[userLocation.lat, userLocation.lng]}
+      zoom={14}
+      style={{ height: "100%", width: "100%" }}
+    >
+      <TileLayer
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
 
-);
+      {/* USER */}
+      <Marker position={[userLocation.lat, userLocation.lng]} />
 
+      {/* MECHANIC */}
+      {mechanicLocation && (
+        <Marker position={[mechanicLocation.lat, mechanicLocation.lng]} />
+      )}
+
+      {/* ROUTE LINE */}
+      {route.length > 0 && (
+        <Polyline positions={route} />
+      )}
+
+    </MapContainer>
+  );
 }

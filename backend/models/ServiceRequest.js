@@ -21,6 +21,14 @@ lng:Number
 createdAt:{
 type:Date,
 default:Date.now
+},
+expiresAt: {
+    type:Date,
+    default: () => new Date(Date.now() + 1.5 * 60 * 60 * 1000)
+},
+mechanicLocation:{
+    lat:Number,
+    lng:Number,
 }
 
 });

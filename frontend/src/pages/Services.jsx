@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import TrackingMap from "../components/TrackingMap";
 
 /* LOADER */
 function Loader() {
@@ -11,7 +12,7 @@ function Loader() {
 }
 
 /* SKELETON */
-function SkeletonCard(){
+function SkeletonCard() {
   return (
     <div className="bg-white p-6 rounded-xl shadow animate-pulse">
       <div className="h-4 bg-gray-300 w-1/3 mb-4"></div>
@@ -21,188 +22,272 @@ function SkeletonCard(){
   );
 }
 
-export default function Services(){
+export default function Services() {
+  const navigate = useNavigate();
 
-const navigate = useNavigate();
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-const [requests,setRequests] = useState([]);
-const [loading,setLoading] = useState(true);
+  // 🔥 NEW: moving mechanic
+  const [fakeMechanicLocation, setFakeMechanicLocation] = useState(null);
 
-const storedUser = localStorage.getItem("user");
-const user = storedUser ? JSON.parse(storedUser) : null;
+  const storedUser = localStorage.getItem("user");
+  const user = storedUser ? JSON.parse(storedUser) : null;
 
-/* LOAD USER REQUESTS */
-useEffect(()=>{
-if(user){
-fetchRequests();
-}else{
-setLoading(false);
-}
-},[]);
+  /* AUTO REFRESH */
+  useEffect(() => {
+    if (user) {
+      fetchRequests();
+      const interval = setInterval(fetchRequests, 5000);
+      return () => clearInterval(interval);
+    } else {
+      setLoading(false);
+    }
+  }, []);
 
-const fetchRequests = async ()=>{
-try{
-const res = await fetch(
-"http://localhost:5000/api/requests/user/"+user.name
-);
-const data = await res.json();
-setRequests(data);
-}catch(err){
-console.log("Request fetch error",err);
-}finally{
-setLoading(false);
-}
-};
+  const fetchRequests = async () => {
+    try {
+      const res = await fetch(
+        "http://localhost:5000/api/requests/user/" + user.name
+      );
+      const data = await res.json();
+      setRequests(data);
+    } catch (err) {
+      console.log("Request fetch error", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-/* SERVICE CATEGORIES */
-const categories = [
-{
-name:"Vehicle Repair Services",
-type:"vehicle",
-image:"https://images.unsplash.com/photo-1607860108855-64acf2078ed9"
-},
-{
-name:"Home Appliance Repair",
-type:"home",
-image:"https://images.unsplash.com/photo-1581578731548-c64695cc6952"
-},
-{
-name:"Smart Device Repair",
-type:"device",
-image:"https://images.unsplash.com/photo-1598327105666-5b89351aff97"
-}
-];
+  /* 🔥 MECHANIC MOVEMENT SIMULATION */
+  useEffect(() => {
+    const active = requests.find((r) => r.status === "accepted");
 
-const openCategory = (type)=>{
-navigate("/request",{state:{category:type}});
-};
+    if (active && active.location) {
+      let lat = active.location.lat + 0.01;
+      let lng = active.location.lng + 0.01;
 
-return(
-<div className="min-h-screen bg-gray-100 p-10">
+      const interval = setInterval(() => {
+        lat -= 0.0005;
+        lng -= 0.0005;
 
-<h1 className="text-4xl font-bold text-center mb-10">
-Services
-</h1>
+        setFakeMechanicLocation({ lat, lng });
+      }, 2000);
 
-{/* USER REQUESTS */}
+      return () => clearInterval(interval);
+    }
+  }, [requests]);
 
-{loading ? (
+  /* SERVICE CATEGORIES */
+  const categories = [
+    {
+      name: "Vehicle Repair Services",
+      type: "vehicle",
+      image:
+        "https://images.unsplash.com/photo-1607860108855-64acf2078ed9",
+    },
+    {
+      name: "Home Appliance Repair",
+      type: "home",
+      image:
+        "https://images.unsplash.com/photo-1581578731548-c64695cc6952",
+    },
+    {
+      name: "Smart Device Repair",
+      type: "device",
+      image:
+        "https://images.unsplash.com/photo-1598327105666-5b89351aff97",
+    },
+  ];
 
-<div className="max-w-6xl mx-auto mb-12 grid gap-6">
-<SkeletonCard/>
-<SkeletonCard/>
-<SkeletonCard/>
-</div>
+  const openCategory = (type) => {
+    navigate("/request", { state: { category: type } });
+  };
 
-) : (
+  return (
+    <div className="min-h-screen bg-gray-100 p-10">
 
-user && requests.length > 0 && (
+      <h1 className="text-4xl font-bold text-center mb-10">
+        Services
+      </h1>
 
-<div className="max-w-6xl mx-auto mb-12">
+      {/* USER REQUESTS */}
+      {loading ? (
+        <div className="max-w-6xl mx-auto mb-12 grid gap-6">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      ) : (
+        user &&
+        requests.length > 0 && (
+          <div className="max-w-6xl mx-auto mb-12">
 
-<h2 className="text-2xl font-bold mb-6">
-Your Service Requests
-</h2>
+            <h2 className="text-2xl font-bold mb-6">
+              Your Service Requests
+            </h2>
 
-<div className="grid gap-6">
+            <div className="grid gap-6">
 
-{requests.map((r)=>(
+              {requests.map((r) => {
 
-<div
-key={r._id}
-className={`p-6 rounded-xl shadow ${
-r.status==="accepted"
-? "bg-green-50 border border-green-400"
-: "bg-white"
-}`}
->
+                let distance = null;
+                let eta = null;
 
-<h3 className="font-bold text-lg">
-🛠️ {r.service}
-</h3>
+                const mechanicLoc =
+                  fakeMechanicLocation || r.mechanicLocation;
 
-<p className="text-gray-600">
-{r.description}
-</p>
+                if (r.location && mechanicLoc) {
+                  const R = 6371;
 
-<div className="mt-3 flex gap-4 items-center">
+                  const dLat =
+                    (mechanicLoc.lat - r.location.lat) *
+                    (Math.PI / 180);
 
-<span className={`px-3 py-1 rounded text-sm ${
-r.status==="pending"
-? "bg-yellow-200"
-: r.status==="accepted"
-? "bg-green-300"
-: "bg-gray-200"
-}`}>
-{r.status}
-</span>
+                  const dLon =
+                    (mechanicLoc.lng - r.location.lng) *
+                    (Math.PI / 180);
 
-{r.status==="accepted" && (
-<span className="text-green-700 font-semibold">
-🚗 Mechanic on the way
-</span>
-)}
+                  const a =
+                    Math.sin(dLat / 2) ** 2 +
+                    Math.cos(r.location.lat * (Math.PI / 180)) *
+                      Math.cos(mechanicLoc.lat * (Math.PI / 180)) *
+                      Math.sin(dLon / 2) ** 2;
 
-</div>
+                  const c =
+                    2 *
+                    Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-</div>
+                  distance = R * c;
 
-))}
+                  const speed = 40;
+                  eta = Math.max(
+                    1,
+                    Math.round((distance / speed) * 60)
+                  );
+                }
 
-</div>
+                return (
+                  <div
+                    key={r._id}
+                    className="bg-white rounded-2xl shadow-lg border p-5 flex flex-col gap-4"
+                  >
 
-</div>
+                    {/* HEADER */}
+                    <div className="flex justify-between items-center">
+                      <h3 className="font-bold text-lg">
+                        🔧 {r.service}
+                      </h3>
 
-)
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                          r.status === "pending"
+                            ? "bg-yellow-100 text-yellow-700"
+                            : r.status === "accepted"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-gray-200"
+                        }`}
+                      >
+                        {r.status.toUpperCase()}
+                      </span>
+                    </div>
 
-)}
+                    <p className="text-gray-600 text-sm">
+                      {r.description}
+                    </p>
 
-{/* CATEGORY SECTION */}
+                    {/* MAP */}
+                    {r.status === "accepted" && r.location && (
+                      <div className="h-44 rounded-lg overflow-hidden border">
+                        <TrackingMap
+                          userLocation={r.location}
+                          mechanicLocation={mechanicLoc}
+                        />
+                      </div>
+                    )}
 
-<h2 className="text-3xl font-bold text-center mb-10">
-Choose Service Category
-</h2>
+                    {/* STATUS */}
+                    {r.status === "accepted" && (
+                      <div className="bg-green-50 p-4 rounded-xl flex justify-between items-center">
 
-<div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+                        <div>
+                          <p className="text-green-700 font-semibold flex items-center gap-2">
+                            <span className="animate-pulse">🚗</span>
+                            Mechanic on the way
+                          </p>
 
-{categories.map((cat)=>(
+                          {distance !== null && (
+                            <p className="text-sm text-gray-500 mt-1">
+                              {distance < 0.1
+                                ? "Nearby"
+                                : `${distance.toFixed(1)} km away`}
+                            </p>
+                          )}
+                        </div>
 
-<div
-key={cat.name}
-className="bg-white shadow-lg rounded-xl overflow-hidden hover:shadow-2xl transition cursor-pointer"
->
+                        {eta !== null && (
+                          <div className="text-right">
+                            <p className="text-xs text-gray-500">
+                              ETA
+                            </p>
+                            <p className="font-bold text-green-700">
+                              {eta} min
+                            </p>
+                          </div>
+                        )}
 
-<img
-src={cat.image}
-alt={cat.name}
-className="h-60 w-full object-cover transition-transform duration-300 hover:scale-105"
-/>
+                      </div>
+                    )}
 
-<div className="p-6">
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )
+      )}
 
-<h2 className="text-xl font-bold mb-2">
-{cat.name}
-</h2>
+      {/* CATEGORY */}
+      <h2 className="text-3xl font-bold text-center mb-10">
+        Choose Service Category
+      </h2>
 
-<p className="text-gray-500 text-sm mb-4">
-Professional technicians available for quick doorstep repair.
-</p>
+      <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
 
-<button
-onClick={()=>openCategory(cat.type)}
-className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 transition"
->
-Explore Services
-</button>
+        {categories.map((cat) => (
+          <div
+            key={cat.name}
+            className="bg-white shadow-lg rounded-xl overflow-hidden hover:shadow-2xl transition cursor-pointer"
+          >
 
-</div>
+            <img
+              src={cat.image}
+              alt={cat.name}
+              className="h-60 w-full object-cover hover:scale-105 transition"
+            />
 
-</div>
+            <div className="p-6">
 
-))}
+              <h2 className="text-xl font-bold mb-2">
+                {cat.name}
+              </h2>
 
-</div>
+              <p className="text-gray-500 text-sm mb-4">
+                Professional technicians available for quick repair.
+              </p>
 
-</div>
-);
+              <button
+                onClick={() => openCategory(cat.type)}
+                className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 transition"
+              >
+                Explore Services
+              </button>
+
+            </div>
+          </div>
+        ))}
+      </div>
+
+    </div>
+  );
 }
