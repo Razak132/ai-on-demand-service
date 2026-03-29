@@ -11,7 +11,7 @@ exports.createRequest = async (req, res) => {
       user,
       location,
       status: "pending",
-      expiresAt: new Date(Date.now() + 1 * 60 * 1000), // 3 hours
+      expiresAt: new Date(Date.now() + 3 * 60 * 60 * 1000), // ✅ 3 hours
     });
 
     await request.save();
@@ -83,7 +83,7 @@ exports.getUserRequests = async (req, res) => {
   }
 };
 
-// UPDATE MECHANIC LIVE LOCATION
+/* 🔥 UPDATE MECHANIC LOCATION + SOCKET */
 exports.updateMechanicLocation = async (req, res) => {
   try {
     const { lat, lng } = req.body;
@@ -95,6 +95,15 @@ exports.updateMechanicLocation = async (req, res) => {
       },
       { new: true }
     );
+
+    // ✅ GET SOCKET FROM APP
+    const io = req.app.get("io");
+
+    // ✅ EMIT LIVE UPDATE
+    io.emit("locationUpdate", {
+      requestId: request._id,
+      mechanicLocation: request.mechanicLocation,
+    });
 
     res.json(request);
   } catch (err) {

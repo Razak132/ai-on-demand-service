@@ -1,11 +1,41 @@
-import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Polyline, useMap } from "react-leaflet";
 import { useEffect, useState } from "react";
 import polyline from "@mapbox/polyline";
+import L from "leaflet";
+
+/* 🚗 CUSTOM ICONS */
+
+// Mechanic Car Icon
+const carIcon = new L.Icon({
+  iconUrl: "https://cdn-icons-png.flaticon.com/512/744/744465.png",
+  iconSize: [35, 35],
+});
+
+const userIcon = new L.Icon({
+  iconUrl: "https://cdn-icons-png.flaticon.com/512/64/64113.png",
+  iconSize: [30, 30],
+});
+
+
+/* AUTO CENTER MAP */
+function Recenter({ position }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (position) {
+      map.setView(position, 15, { animate: true });
+    }
+  }, [position]);
+
+  return null;
+}
 
 export default function TrackingMap({ userLocation, mechanicLocation }) {
 
   const [route, setRoute] = useState([]);
+  const [animatedPos, setAnimatedPos] = useState(null);
 
+  /* FETCH ROUTE */
   useEffect(() => {
     if (userLocation && mechanicLocation) {
       fetchRoute();
@@ -20,10 +50,7 @@ export default function TrackingMap({ userLocation, mechanicLocation }) {
 
       const data = await res.json();
 
-      const coords = polyline.decode(
-        data.routes[0].geometry
-      );
-
+      const coords = polyline.decode(data.routes[0].geometry);
       const routeCoords = coords.map((c) => [c[0], c[1]]);
 
       setRoute(routeCoords);
@@ -33,29 +60,71 @@ export default function TrackingMap({ userLocation, mechanicLocation }) {
     }
   };
 
+  /* SMOOTH MOVEMENT */
+  useEffect(() => {
+    if (!mechanicLocation) return;
+
+    if (!animatedPos) {
+      setAnimatedPos([mechanicLocation.lat, mechanicLocation.lng]);
+      return;
+    }
+
+    let lat = animatedPos[0];
+    let lng = animatedPos[1];
+
+    const targetLat = mechanicLocation.lat;
+    const targetLng = mechanicLocation.lng;
+
+    const interval = setInterval(() => {
+      lat += (targetLat - lat) * 0.1;
+      lng += (targetLng - lng) * 0.1;
+
+      setAnimatedPos([lat, lng]);
+
+    }, 100);
+
+    return () => clearInterval(interval);
+
+  }, [mechanicLocation]);
+
   if (!userLocation) return null;
 
   return (
     <MapContainer
       center={[userLocation.lat, userLocation.lng]}
-      zoom={14}
+      zoom={15}
       style={{ height: "100%", width: "100%" }}
     >
-      <TileLayer
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+      {/* MAP */}
+      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+
+      {/* AUTO FOLLOW */}
+      {animatedPos && <Recenter position={animatedPos} />}
 
       {/* USER */}
-      <Marker position={[userLocation.lat, userLocation.lng]} />
+      <Marker
+        position={[userLocation.lat, userLocation.lng]}
+        icon={userIcon}
+      />
 
       {/* MECHANIC */}
-      {mechanicLocation && (
-        <Marker position={[mechanicLocation.lat, mechanicLocation.lng]} />
+      {animatedPos && (
+        <Marker
+          position={animatedPos}
+          icon={carIcon}
+        />
       )}
 
-      {/* ROUTE LINE */}
+      {/* ROUTE */}
       {route.length > 0 && (
-        <Polyline positions={route} />
+        <Polyline
+          positions={route}
+          pathOptions={{
+            color: "#2563eb",
+            weight: 5,
+            opacity: 0.8,
+          }}
+        />
       )}
 
     </MapContainer>

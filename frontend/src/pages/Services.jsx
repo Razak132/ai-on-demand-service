@@ -168,78 +168,87 @@ export default function Services() {
                 }
 
                 return (
-                  <div
-                    key={r._id}
-                    className="bg-white rounded-2xl shadow-lg border p-5 flex flex-col gap-4"
-                  >
+<div
+  key={r._id}
+  className="bg-white rounded-2xl shadow-lg border overflow-hidden"
+>
 
-                    {/* HEADER */}
-                    <div className="flex justify-between items-center">
-                      <h3 className="font-bold text-lg">
-                        🔧 {r.service}
-                      </h3>
+  {/* MAP */}
+  {r.status === "accepted" && r.location && (
+    <div className="h-48 w-full">
+      <TrackingMap
+        userLocation={r.location}
+        mechanicLocation={r.mechanicLocation}
+      />
+    </div>
+  )}
 
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                          r.status === "pending"
-                            ? "bg-yellow-100 text-yellow-700"
-                            : r.status === "accepted"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-gray-200"
-                        }`}
-                      >
-                        {r.status.toUpperCase()}
-                      </span>
-                    </div>
+  {/* CONTENT */}
+  <div className="p-5">
 
-                    <p className="text-gray-600 text-sm">
-                      {r.description}
-                    </p>
+    {/* HEADER */}
+    <div className="flex justify-between items-center">
+      <h3 className="font-bold text-lg text-gray-800">
+        🔧 {r.service}
+      </h3>
 
-                    {/* MAP */}
-                    {r.status === "accepted" && r.location && (
-                      <div className="h-44 rounded-lg overflow-hidden border">
-                        <TrackingMap
-                          userLocation={r.location}
-                          mechanicLocation={mechanicLoc}
-                        />
-                      </div>
-                    )}
+      <span
+        className={`px-3 py-1 rounded-full text-xs font-semibold ${
+          r.status === "pending"
+            ? "bg-yellow-100 text-yellow-700"
+            : r.status === "accepted"
+            ? "bg-green-100 text-green-700"
+            : "bg-gray-200"
+        }`}
+      >
+        {r.status.toUpperCase()}
+      </span>
+    </div>
 
-                    {/* STATUS */}
-                    {r.status === "accepted" && (
-                      <div className="bg-green-50 p-4 rounded-xl flex justify-between items-center">
+    <p className="text-gray-600 text-sm mt-1">
+      {r.description}
+    </p>
 
-                        <div>
-                          <p className="text-green-700 font-semibold flex items-center gap-2">
-                            <span className="animate-pulse">🚗</span>
-                            Mechanic on the way
-                          </p>
+    {/* TRACKING STATUS */}
+    {r.status === "accepted" && (
+      <div className="mt-4 bg-green-50 rounded-xl p-4 flex justify-between items-center">
 
-                          {distance !== null && (
-                            <p className="text-sm text-gray-500 mt-1">
-                              {distance < 0.1
-                                ? "Nearby"
-                                : `${distance.toFixed(1)} km away`}
-                            </p>
-                          )}
-                        </div>
+        {/* LEFT */}
+        <div>
+          <p className="text-green-700 font-semibold flex items-center gap-2">
+            <span className="animate-pulse">🚗</span>
+            Mechanic is on the way
+          </p>
 
-                        {eta !== null && (
-                          <div className="text-right">
-                            <p className="text-xs text-gray-500">
-                              ETA
-                            </p>
-                            <p className="font-bold text-green-700">
-                              {eta} min
-                            </p>
-                          </div>
-                        )}
+          <p className="text-sm text-gray-500 mt-1">
+            {r.mechanicLocation
+              ? "Live tracking enabled"
+              : "Getting location..."}
+          </p>
+        </div>
 
-                      </div>
-                    )}
+        {/* RIGHT */}
+        <div className="text-right">
+          <p className="text-xs text-gray-500">Distance</p>
+          <p className="font-bold text-blue-600">
+            {distance !== null
+              ? distance < 0.1
+                ? "Nearby"
+                : `${distance.toFixed(1)} km`
+              : "--"}
+          </p>
 
-                  </div>
+          <p className="text-xs text-gray-500 mt-1">ETA</p>
+          <p className="font-bold text-green-600">
+            {eta !== null ? `${eta} min` : "--"}
+          </p>
+        </div>
+
+      </div>
+    )}
+
+  </div>
+</div>
                 );
               })}
             </div>
